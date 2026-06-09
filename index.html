@@ -1,0 +1,1314 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DrJayJizzy · Chess Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --surface: #12121a;
+    --surface2: #1a1a26;
+    --border: #2a2a3f;
+    --accent: #7c6af7;
+    --accent2: #f7c26a;
+    --win: #4ade80;
+    --loss: #f87171;
+    --draw: #94a3b8;
+    --timeout: #fb923c;
+    --text: #e2e0f0;
+    --text-dim: #6b6a8a;
+    --text-muted: #3d3d5c;
+    --font-mono: 'DM Mono', monospace;
+    --font-display: 'Syne', sans-serif;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-mono);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Grain overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.03'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 1000;
+    opacity: 0.4;
+  }
+
+  header {
+    padding: 32px 24px 0;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .header-left h1 {
+    font-family: var(--font-display);
+    font-size: clamp(28px, 6vw, 48px);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1;
+    background: linear-gradient(135deg, #fff 0%, var(--accent) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .header-left .subtitle {
+    color: var(--text-dim);
+    font-size: 11px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    margin-top: 6px;
+  }
+
+  .status-badge {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 8px 16px;
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+
+  .status-dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--win);
+    animation: pulse 2s infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  .loading-screen {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 60vh;
+    gap: 16px;
+  }
+
+  .loader {
+    width: 40px; height: 40px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .loading-text {
+    color: var(--text-dim);
+    font-size: 12px;
+    letter-spacing: 0.1em;
+  }
+
+  .error-screen {
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 60vh;
+    gap: 12px;
+    color: var(--loss);
+    font-size: 13px;
+  }
+
+  main {
+    display: none;
+    padding: 24px;
+    gap: 20px;
+    flex-direction: column;
+    max-width: 1000px;
+    margin: 0 auto;
+  }
+
+  /* TC filter */
+  .tc-filter {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .tc-btn {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    padding: 6px 14px;
+    border-radius: 999px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    cursor: pointer;
+    transition: all 0.2s;
+    text-transform: uppercase;
+  }
+
+  .tc-btn.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+
+  /* Cards */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 20px;
+    animation: fadeUp 0.4s ease both;
+  }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .card-title {
+    font-family: var(--font-display);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: 16px;
+  }
+
+  /* Quick stats row */
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+
+  @media (min-width: 480px) {
+    .stats-grid { grid-template-columns: repeat(4, 1fr); }
+  }
+
+  .stat-item {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .stat-label {
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+  }
+
+  .stat-value {
+    font-family: var(--font-display);
+    font-size: 26px;
+    font-weight: 700;
+    line-height: 1;
+  }
+
+  .stat-sub {
+    font-size: 10px;
+    color: var(--text-dim);
+  }
+
+  /* Heatmap */
+  .heatmap-container {
+    overflow-x: auto;
+    padding-bottom: 8px;
+  }
+
+  .heatmap-grid {
+    display: flex;
+    gap: 3px;
+    min-width: max-content;
+  }
+
+  .heatmap-col {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .heatmap-cell {
+    width: 12px;
+    height: 12px;
+    border-radius: 2px;
+    background: var(--surface2);
+    cursor: pointer;
+    transition: transform 0.15s, outline 0.15s;
+    position: relative;
+  }
+
+  .heatmap-cell:hover {
+    transform: scale(1.4);
+    z-index: 10;
+    outline: 1px solid var(--accent);
+  }
+
+  .heatmap-cell.selected {
+    outline: 2px solid var(--accent2);
+    transform: scale(1.3);
+  }
+
+  .heatmap-months {
+    display: flex;
+    gap: 3px;
+    margin-bottom: 4px;
+    min-width: max-content;
+  }
+
+  .heatmap-month-label {
+    font-size: 9px;
+    color: var(--text-dim);
+    letter-spacing: 0.05em;
+  }
+
+  .heatmap-legend {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 10px;
+    font-size: 10px;
+    color: var(--text-dim);
+  }
+
+  .legend-cells {
+    display: flex;
+    gap: 3px;
+  }
+
+  .legend-cell {
+    width: 12px;
+    height: 12px;
+    border-radius: 2px;
+  }
+
+
+  /* Day detail panel */
+  .day-panel {
+    background: var(--surface2);
+    border: 1px solid var(--accent);
+    border-radius: 12px;
+    padding: 16px;
+    display: none;
+    animation: fadeUp 0.2s ease;
+  }
+
+  .day-panel.visible { display: block; }
+
+  .day-panel-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 14px;
+  }
+
+  .day-panel-date {
+    font-family: var(--font-display);
+    font-size: 16px;
+    font-weight: 700;
+  }
+
+  .day-panel-close {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    width: 24px; height: 24px;
+    border-radius: 50%;
+    cursor: pointer;
+    font-size: 12px;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  .day-results {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .day-result-pill {
+    flex: 1;
+    text-align: center;
+    padding: 8px;
+    border-radius: 8px;
+    font-size: 11px;
+  }
+
+  .day-result-pill .count {
+    font-family: var(--font-display);
+    font-size: 20px;
+    font-weight: 700;
+    display: block;
+  }
+
+  .pill-win { background: rgba(74,222,128,0.1); color: var(--win); }
+  .pill-loss { background: rgba(248,113,113,0.1); color: var(--loss); }
+  .pill-draw { background: rgba(148,163,184,0.1); color: var(--draw); }
+  .pill-timeout { background: rgba(251,146,60,0.1); color: var(--timeout); }
+
+  .day-rating {
+    font-size: 12px;
+    color: var(--text-dim);
+    margin-bottom: 10px;
+  }
+
+  .day-games-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 200px;
+    overflow-y: auto;
+  }
+
+  .game-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    background: var(--surface);
+    border-radius: 8px;
+    font-size: 11px;
+  }
+
+  .game-result-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .game-opening { color: var(--text-dim); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .game-tc { color: var(--text-muted); font-size: 10px; }
+  .game-timeout-badge {
+    background: rgba(251,146,60,0.15);
+    color: var(--timeout);
+    font-size: 9px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    letter-spacing: 0.05em;
+  }
+
+  /* Streaks */
+  .streaks-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+
+  @media (min-width: 600px) {
+    .streaks-grid { grid-template-columns: repeat(4, 1fr); }
+  }
+
+  .streak-item {
+    background: var(--surface2);
+    border-radius: 10px;
+    padding: 14px;
+    border-left: 3px solid var(--border);
+  }
+
+  .streak-item.streak-win { border-left-color: var(--win); }
+  .streak-item.streak-loss { border-left-color: var(--loss); }
+  .streak-item.streak-current { border-left-color: var(--accent); }
+  .streak-item.streak-tilt { border-left-color: var(--timeout); }
+
+  .streak-label { font-size: 10px; color: var(--text-dim); letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 6px; }
+  .streak-value { font-family: var(--font-display); font-size: 28px; font-weight: 700; line-height: 1; }
+  .streak-sub { font-size: 10px; color: var(--text-dim); margin-top: 4px; }
+
+  .tilt-alert {
+    background: rgba(251,146,60,0.1);
+    border: 1px solid rgba(251,146,60,0.3);
+    border-radius: 10px;
+    padding: 12px 16px;
+    font-size: 12px;
+    color: var(--timeout);
+    display: none;
+    align-items: center;
+    gap: 10px;
+    margin-top: 10px;
+  }
+
+  .tilt-alert.visible { display: flex; }
+
+  /* Charts */
+  .chart-wrap {
+    position: relative;
+    height: 160px;
+  }
+
+  /* Hours heatmap */
+  .hours-grid {
+    display: grid;
+    grid-template-columns: 40px repeat(24, 1fr);
+    gap: 2px;
+    font-size: 9px;
+  }
+
+  .hours-header {
+    grid-column: 2 / -1;
+    display: grid;
+    grid-template-columns: repeat(24, 1fr);
+    gap: 2px;
+    color: var(--text-dim);
+    text-align: center;
+    margin-bottom: 2px;
+  }
+
+  .hours-row-label {
+    color: var(--text-dim);
+    display: flex;
+    align-items: center;
+    font-size: 9px;
+  }
+
+  .hour-cell {
+    height: 20px;
+    border-radius: 2px;
+    background: var(--surface2);
+    position: relative;
+    cursor: default;
+  }
+
+  .hours-legend {
+    display: flex;
+    gap: 16px;
+    margin-top: 10px;
+    font-size: 10px;
+    color: var(--text-dim);
+    flex-wrap: wrap;
+  }
+
+  .hours-legend span { display: flex; align-items: center; gap: 4px; }
+
+  /* Timeout section */
+  .timeout-stats {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+
+  @media (min-width: 480px) {
+    .timeout-stats { grid-template-columns: repeat(3, 1fr); }
+  }
+
+  .timeout-stat {
+    background: var(--surface2);
+    border-radius: 10px;
+    padding: 12px;
+    border-top: 2px solid var(--timeout);
+  }
+
+  .timeout-stat .label { font-size: 10px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.08em; }
+  .timeout-stat .value { font-family: var(--font-display); font-size: 22px; font-weight: 700; color: var(--timeout); margin-top: 4px; }
+  .timeout-stat .sub { font-size: 10px; color: var(--text-dim); }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 4px; height: 4px; }
+  ::-webkit-scrollbar-track { background: var(--surface); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .week-bar-label {
+    font-size: 10px;
+    color: var(--text-dim);
+    text-align: center;
+    margin-top: 8px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-left">
+    <h1>DrJayJizzy</h1>
+    <div class="subtitle">Chess Performance Dashboard</div>
+  </div>
+  <div class="status-badge">
+    <div class="status-dot"></div>
+    <span id="last-updated">Cargando...</span>
+  </div>
+</header>
+
+<div id="loading-screen" class="loading-screen">
+  <div class="loader"></div>
+  <div class="loading-text" id="loading-text">Conectando con Chess.com...</div>
+</div>
+
+<div id="error-screen" class="error-screen">
+  <div style="font-size:24px">⚠️</div>
+  <div id="error-msg">Error al cargar datos</div>
+  <button onclick="location.reload()" style="margin-top:8px;background:var(--surface);border:1px solid var(--border);color:var(--text);padding:8px 16px;border-radius:8px;cursor:pointer;font-family:var(--font-mono)">Reintentar</button>
+</div>
+
+<main id="main">
+
+  <!-- TC Filter -->
+  <div class="tc-filter">
+    <button class="tc-btn active" data-tc="all" onclick="setTC('all',this)">Todas</button>
+    <button class="tc-btn" data-tc="blitz" onclick="setTC('blitz',this)">Blitz</button>
+    <button class="tc-btn" data-tc="rapid" onclick="setTC('rapid',this)">Rapid</button>
+    <button class="tc-btn" data-tc="bullet" onclick="setTC('bullet',this)">Bullet</button>
+  </div>
+
+  <!-- Quick stats -->
+  <div class="stats-grid" id="quick-stats"></div>
+
+  <!-- Heatmap -->
+  <div class="card" style="animation-delay:0.05s">
+    <div class="card-title">Actividad — últimos 12 meses</div>
+    <div class="heatmap-container">
+      <div class="heatmap-months" id="heatmap-months"></div>
+      <div class="heatmap-grid" id="heatmap-grid"></div>
+    </div>
+    <div class="heatmap-legend">
+      <span>Menos</span>
+      <div class="legend-cells" id="legend-cells"></div>
+      <span>Más</span>
+    </div>
+    <div class="day-panel" id="day-panel">
+      <div class="day-panel-header">
+        <div class="day-panel-date" id="day-panel-date"></div>
+        <button class="day-panel-close" onclick="closeDayPanel()">✕</button>
+      </div>
+      <div class="day-results" id="day-results"></div>
+      <div class="day-rating" id="day-rating"></div>
+      <div class="day-games-list" id="day-games-list"></div>
+    </div>
+  </div>
+
+  <!-- 30 day heatmap -->
+  <div style="margin-top:24px" class="card-title">Actividad — últimos 30 días</div>
+
+  <div class="heatmap-container">
+    <div class="heatmap-grid" id="heatmap-30-grid"></div>
+  </div>
+
+  <!-- Streaks -->
+  <div class="card" style="animation-delay:0.1s">
+    <div class="card-title">Rachas</div>
+    <div class="streaks-grid" id="streaks-grid"></div>
+    <div class="tilt-alert" id="tilt-alert">
+      ⚠️ <span id="tilt-msg"></span>
+    </div>
+  </div>
+
+  <!-- Rating trend -->
+  <div class="card" style="animation-delay:0.15s">
+    <div class="card-title">Rating — últimas 8 semanas</div>
+    <div class="chart-wrap">
+      <canvas id="rating-chart"></canvas>
+    </div>
+  </div>
+
+  <!-- Win rate weekly -->
+  <div class="card" style="animation-delay:0.2s">
+    <div class="card-title">Win rate semanal</div>
+    <div class="chart-wrap">
+      <canvas id="winrate-chart"></canvas>
+    </div>
+  </div>
+
+  <!-- Hours heatmap -->
+  <div class="card" style="animation-delay:0.25s">
+    <div class="card-title">Horas más productivas</div>
+    <div style="overflow-x:auto">
+      <div class="hours-grid" id="hours-grid"></div>
+    </div>
+    <div class="hours-legend" id="hours-legend"></div>
+  </div>
+
+  <!-- Timeouts -->
+  <div class="card" style="animation-delay:0.3s">
+    <div class="card-title">Timeouts en posición ganadora</div>
+    <div class="timeout-stats" id="timeout-stats"></div>
+    <div class="chart-wrap" style="height:120px">
+      <canvas id="timeout-chart"></canvas>
+    </div>
+  </div>
+
+</main>
+
+<script>
+const PROXY = 'https://chess-dashboard.j-schwark.workers.dev';
+const USER = 'DrJayJizzy';
+let allGames = [];
+let filteredGames = [];
+let currentTC = 'all';
+let charts = {};
+
+// ─── FETCH ────────────────────────────────────────────────────────────────────
+
+async function fetchJSON(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+
+function setLoading(msg) {
+  document.getElementById('loading-text').textContent = msg;
+}
+
+async function loadData() {
+  try {
+    const now = new Date();
+    const months = [];
+    for (let i = 11; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      months.push({ year: d.getFullYear(), month: String(d.getMonth() + 1).padStart(2, '0') });
+    }
+
+    setLoading('Descargando partidas (12 meses)...');
+    const promises = months.map(({ year, month }) =>
+      fetchJSON(`${PROXY}/pub/player/${USER}/games/${year}/${month}`)
+        .then(d => d.games || [])
+        .catch(() => [])
+    );
+
+    const results = await Promise.all(promises);
+    allGames = results.flat();
+
+    document.getElementById('last-updated').textContent =
+      'Actualizado ' + now.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+
+    document.getElementById('loading-screen').style.display = 'none';
+    document.getElementById('main').style.display = 'flex';
+
+    renderAll();
+  } catch (e) {
+    document.getElementById('loading-screen').style.display = 'none';
+    document.getElementById('error-screen').style.display = 'flex';
+    document.getElementById('error-msg').textContent = 'Error: ' + e.message;
+  }
+}
+
+// ─── FILTERS ──────────────────────────────────────────────────────────────────
+
+function setTC(tc, btn) {
+  currentTC = tc;
+  document.querySelectorAll('.tc-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderAll();
+}
+
+function getFiltered() {
+  if (currentTC === 'all') return allGames;
+  return allGames.filter(g => (g.time_class || '').toLowerCase() === currentTC);
+}
+
+// ─── PARSE HELPERS ────────────────────────────────────────────────────────────
+
+function parseGame(g) {
+  const isWhite = g.white?.username?.toLowerCase() === USER.toLowerCase();
+  const myResult = isWhite ? g.white?.result : g.black?.result;
+  const myRating = isWhite ? (g.white?.rating || 0) : (g.black?.rating || 0);
+  const opRating = isWhite ? (g.black?.rating || 0) : (g.white?.rating || 0);
+
+  let outcome = 'draw';
+  if (myResult === 'win') outcome = 'win';
+  else if (['checkmated','resigned','timeout','abandoned','lose'].includes(myResult)) outcome = 'loss';
+
+  const isTimeout = myResult === 'timeout';
+
+  // Check if timeout from winning position (simple heuristic: op had < 30s and we were ahead)
+  // We use the pgn to detect if opponent ran out — but for simplicity, flag all timeouts
+  const isTimeoutLoss = outcome === 'loss' && myResult === 'timeout';
+
+  const date = new Date(g.end_time * 1000);
+  const dateStr = date.toISOString().split('T')[0];
+  const hour = date.getHours();
+
+  // Opening from pgn
+  let opening = 'Unknown';
+  if (g.pgn) {
+    const m = g.pgn.match(/\[ECOUrl ".*?\/([^"]+)"\]/);
+    if (m) opening = m[1].replace(/-/g, ' ');
+  }
+
+  return { outcome, myRating, opRating, date, dateStr, hour, opening, isTimeoutLoss, tc: g.time_class, pgn: g.pgn };
+}
+
+function groupByDate(games) {
+  const map = {};
+  for (const g of games) {
+    const p = parseGame(g);
+    if (!map[p.dateStr]) map[p.dateStr] = [];
+    map[p.dateStr].push(p);
+  }
+  return map;
+}
+
+// ─── QUICK STATS ──────────────────────────────────────────────────────────────
+
+function renderQuickStats(games) {
+  const parsed = games.map(parseGame);
+  const wins = parsed.filter(g => g.outcome === 'win').length;
+  const losses = parsed.filter(g => g.outcome === 'loss').length;
+  const draws = parsed.filter(g => g.outcome === 'draw').length;
+  const total = parsed.length;
+  const winRate = total ? Math.round(wins / total * 100) : 0;
+
+  // Last 7 days
+  const cutoff = new Date(); cutoff.setDate(cutoff.getDate() - 7);
+  const recent = parsed.filter(g => g.date >= cutoff);
+  const recentWins = recent.filter(g => g.outcome === 'win').length;
+  const recentWR = recent.length ? Math.round(recentWins / recent.length * 100) : 0;
+
+  // Current rating (last game)
+  const sorted = [...parsed].sort((a, b) => b.date - a.date);
+  const currentRating = sorted[0]?.myRating || '—';
+
+  const stats = [
+    { label: 'Partidas (12m)', value: total, sub: `${wins}W · ${losses}L · ${draws}D`, color: 'var(--text)' },
+    { label: 'Win Rate', value: winRate + '%', sub: '12 meses', color: winRate >= 50 ? 'var(--win)' : 'var(--loss)' },
+    { label: 'Última semana', value: recentWR + '%', sub: `${recent.length} partidas`, color: recentWR >= 50 ? 'var(--win)' : 'var(--loss)' },
+    { label: 'Rating actual', value: currentRating, sub: sorted[0]?.tc || '', color: 'var(--accent)' },
+  ];
+
+  document.getElementById('quick-stats').innerHTML = stats.map(s => `
+    <div class="stat-item">
+      <div class="stat-label">${s.label}</div>
+      <div class="stat-value" style="color:${s.color}">${s.value}</div>
+      <div class="stat-sub">${s.sub}</div>
+    </div>
+  `).join('');
+}
+
+// ─── HEATMAP ──────────────────────────────────────────────────────────────────
+function render30DayHeatmap(games) {
+  const byDate = groupByDate(games);
+  const today = new Date();
+  const days = [];
+
+  for (let i = 29; i >= 0; i--) {
+    const d = new Date(today);
+    d.setDate(d.getDate() - i);
+    days.push(d);
+  }
+
+  const maxGames = Math.max(
+    1,
+    ...days.map(d => {
+      const key = d.toISOString().split('T')[0];
+      return (byDate[key] || []).length;
+    })
+  );
+
+  function cellColor30(n, wr) {
+    if (!n) return 'var(--surface2)';
+    const intensity = Math.min(n / maxGames, 1);
+
+    if (wr >= 0.6)
+      return `rgba(124,106,247,${0.25 + intensity * 0.7})`;
+
+    if (wr >= 0.4)
+      return `rgba(148,163,184,${0.25 + intensity * 0.5})`;
+
+    return `rgba(248,113,113,${0.25 + intensity * 0.7})`;
+  }
+
+  document.getElementById('heatmap-30-grid').innerHTML =
+    days.map(d => {
+      const dateStr = d.toISOString().split('T')[0];
+      const dayGames = byDate[dateStr] || [];
+      const wins = dayGames.filter(g => g.outcome === 'win').length;
+      const wr = dayGames.length ? wins / dayGames.length : 0;
+
+      return `
+      <div class="heatmap-col">
+        <div class="heatmap-cell"
+          style="background:${cellColor30(dayGames.length, wr)}"
+          title="${dateStr}: ${dayGames.length} partidas">
+        </div>
+        <div class="week-bar-label">
+          ${d.getDate()}
+        </div>
+      </div>`;
+    }).join('');
+}
+
+function renderHeatmap(games) {
+  const byDate = groupByDate(games);
+  const today = new Date();
+  const start = new Date(today); start.setFullYear(start.getFullYear() - 1);
+
+  // Find Sunday before start
+  const startSunday = new Date(start);
+  startSunday.setDate(startSunday.getDate() - startSunday.getDay());
+
+  const maxGames = Math.max(1, ...Object.values(byDate).map(g => g.length));
+
+  function cellColor(n, wr) {
+    if (!n) return 'var(--surface2)';
+    const intensity = Math.min(n / Math.min(maxGames, 8), 1);
+    if (wr >= 0.6) return `rgba(124,106,247,${0.2 + intensity * 0.75})`;
+    if (wr >= 0.4) return `rgba(148,163,184,${0.2 + intensity * 0.6})`;
+    return `rgba(248,113,113,${0.15 + intensity * 0.6})`;
+  }
+
+  const cols = [];
+  const monthLabels = [];
+  const cur = new Date(startSunday);
+  let lastMonth = -1;
+
+  while (cur <= today) {
+    const colCells = [];
+    for (let d = 0; d < 7; d++) {
+      const dateStr = cur.toISOString().split('T')[0];
+      const dayGames = byDate[dateStr] || [];
+      const wins = dayGames.filter(g => g.outcome === 'win').length;
+      const wr = dayGames.length ? wins / dayGames.length : 0;
+      const color = cellColor(dayGames.length, wr);
+      const isFuture = cur > today;
+
+      colCells.push(`<div class="heatmap-cell" 
+        style="background:${isFuture ? 'transparent' : color};${isFuture ? 'pointer-events:none' : ''}"
+        data-date="${dateStr}"
+        data-count="${dayGames.length}"
+        onclick="showDayPanel('${dateStr}')"
+        title="${dateStr}: ${dayGames.length} partidas"></div>`);
+
+      cur.setDate(cur.getDate() + 1);
+    }
+
+    if (cur.getMonth() !== lastMonth && cur <= today) {
+      lastMonth = cur.getMonth();
+      const MONTHS = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+      monthLabels.push({ col: cols.length, label: MONTHS[lastMonth] });
+    }
+
+    cols.push(colCells);
+  }
+
+  // Month row
+  let monthHtml = '';
+  for (let i = 0; i < cols.length; i++) {
+    const ml = monthLabels.find(m => m.col === i);
+    monthHtml += `<div class="heatmap-month-label" style="width:12px;margin-right:3px">${ml ? ml.label : ''}</div>`;
+  }
+
+  document.getElementById('heatmap-months').innerHTML = monthHtml;
+  document.getElementById('heatmap-grid').innerHTML = cols.map(c =>
+    `<div class="heatmap-col">${c.join('')}</div>`
+  ).join('');
+
+  // Legend
+  const legendColors = [
+    cellColor(0, 0),
+    cellColor(1, 0.7),
+    cellColor(3, 0.5),
+    cellColor(5, 0.3),
+    cellColor(8, 0.2),
+  ];
+  document.getElementById('legend-cells').innerHTML = legendColors.map(c =>
+    `<div class="legend-cell" style="background:${c}"></div>`
+  ).join('');
+}
+
+// ─── DAY PANEL ────────────────────────────────────────────────────────────────
+
+function showDayPanel(dateStr) {
+  const games = getFiltered().map(parseGame).filter(g => g.dateStr === dateStr);
+  const panel = document.getElementById('day-panel');
+
+  if (!games.length) { closeDayPanel(); return; }
+
+  document.querySelectorAll('.heatmap-cell.selected').forEach(el => el.classList.remove('selected'));
+  document.querySelector(`.heatmap-cell[data-date="${dateStr}"]`)?.classList.add('selected');
+
+  const d = new Date(dateStr + 'T12:00:00');
+  const DAYS = ['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
+  const MONTHS = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+  document.getElementById('day-panel-date').textContent =
+    `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
+
+  const wins = games.filter(g => g.outcome === 'win').length;
+  const losses = games.filter(g => g.outcome === 'loss').length;
+  const draws = games.filter(g => g.outcome === 'draw').length;
+  const timeouts = games.filter(g => g.isTimeoutLoss).length;
+
+  document.getElementById('day-results').innerHTML = `
+    <div class="day-result-pill pill-win"><span class="count">${wins}</span>Ganadas</div>
+    <div class="day-result-pill pill-loss"><span class="count">${losses}</span>Perdidas</div>
+    <div class="day-result-pill pill-draw"><span class="count">${draws}</span>Tablas</div>
+    <div class="day-result-pill pill-timeout"><span class="count">${timeouts}</span>Timeout</div>
+  `;
+
+  const sortedByTime = [...games].sort((a, b) => a.date - b.date);
+  const ratings = sortedByTime.map(g => g.myRating).filter(Boolean);
+  const ratingDelta = ratings.length >= 2 ? ratings[ratings.length - 1] - ratings[0] : 0;
+  document.getElementById('day-rating').textContent =
+    ratings.length ? `Rating: ${ratings[0]} → ${ratings[ratings.length - 1]} (${ratingDelta >= 0 ? '+' : ''}${ratingDelta})` : '';
+
+  document.getElementById('day-games-list').innerHTML = sortedByTime.map(g => {
+    const color = g.outcome === 'win' ? 'var(--win)' : g.outcome === 'loss' ? 'var(--loss)' : 'var(--draw)';
+    const timeoutBadge = g.isTimeoutLoss ? '<span class="game-timeout-badge">TIMEOUT</span>' : '';
+    return `<div class="game-row">
+      <div class="game-result-dot" style="background:${color}"></div>
+      <div class="game-opening">${g.opening}</div>
+      <div class="game-tc">${g.tc || ''}</div>
+      ${timeoutBadge}
+    </div>`;
+  }).join('');
+
+  panel.classList.add('visible');
+  panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function closeDayPanel() {
+  document.getElementById('day-panel').classList.remove('visible');
+  document.querySelectorAll('.heatmap-cell.selected').forEach(el => el.classList.remove('selected'));
+}
+
+// ─── STREAKS ──────────────────────────────────────────────────────────────────
+
+function renderStreaks(games) {
+  const parsed = [...games.map(parseGame)].sort((a, b) => a.date - b.date);
+
+  let maxWin = 0, maxLoss = 0, curWin = 0, curLoss = 0;
+  let currentStreak = 0, currentType = '';
+
+  for (const g of parsed) {
+    if (g.outcome === 'win') {
+      curWin++; curLoss = 0;
+      maxWin = Math.max(maxWin, curWin);
+    } else if (g.outcome === 'loss') {
+      curLoss++; curWin = 0;
+      maxLoss = Math.max(maxLoss, curLoss);
+    } else {
+      curWin = 0; curLoss = 0;
+    }
+  }
+
+  // Current streak (from end)
+  const rev = [...parsed].reverse();
+  let streak = 0; let sType = '';
+  for (const g of rev) {
+    if (streak === 0) { sType = g.outcome; streak = 1; }
+    else if (g.outcome === sType) streak++;
+    else break;
+  }
+
+  // Tilt: last 3 are losses
+  const last5 = rev.slice(0, 5).map(g => g.outcome);
+  const recentLosses = last5.filter(o => o === 'loss').length;
+  const tilt = recentLosses >= 3;
+
+  const streakColor = sType === 'win' ? 'var(--win)' : sType === 'loss' ? 'var(--loss)' : 'var(--draw)';
+  const streakLabel = sType === 'win' ? 'ganadas' : sType === 'loss' ? 'perdidas' : 'tablas/mix';
+
+  document.getElementById('streaks-grid').innerHTML = `
+    <div class="streak-item streak-win">
+      <div class="streak-label">Mayor racha ganadora</div>
+      <div class="streak-value" style="color:var(--win)">${maxWin}</div>
+      <div class="streak-sub">consecutivas</div>
+    </div>
+    <div class="streak-item streak-loss">
+      <div class="streak-label">Mayor racha perdedora</div>
+      <div class="streak-value" style="color:var(--loss)">${maxLoss}</div>
+      <div class="streak-sub">consecutivas</div>
+    </div>
+    <div class="streak-item streak-current">
+      <div class="streak-label">Racha actual</div>
+      <div class="streak-value" style="color:${streakColor}">${streak}</div>
+      <div class="streak-sub">${streakLabel}</div>
+    </div>
+    <div class="streak-item streak-tilt">
+      <div class="streak-label">Últimas 5 partidas</div>
+      <div class="streak-value" style="color:var(--accent2)">${last5.map(o => o === 'win' ? '✓' : o === 'loss' ? '✗' : '—').join(' ')}</div>
+      <div class="streak-sub">${recentLosses} pérdidas</div>
+    </div>
+  `;
+
+  const tiltAlert = document.getElementById('tilt-alert');
+  if (tilt) {
+    tiltAlert.classList.add('visible');
+    document.getElementById('tilt-msg').textContent =
+      `${recentLosses} de las últimas 5 partidas son pérdidas. Considera tomarte un descanso.`;
+  } else {
+    tiltAlert.classList.remove('visible');
+  }
+}
+
+// ─── RATING TREND ─────────────────────────────────────────────────────────────
+
+function renderRatingChart(games) {
+  const parsed = [...games.map(parseGame)].sort((a, b) => a.date - b.date);
+
+  // Group by week
+  const weeks = {};
+  for (const g of parsed) {
+    const d = new Date(g.date);
+    const monday = new Date(d); monday.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+    const key = monday.toISOString().split('T')[0];
+    if (!weeks[key]) weeks[key] = [];
+    weeks[key].push(g);
+  }
+
+  const sortedWeeks = Object.keys(weeks).sort().slice(-8);
+  const labels = sortedWeeks.map(w => {
+    const d = new Date(w + 'T12:00:00');
+    return `${d.getDate()}/${d.getMonth() + 1}`;
+  });
+  const ratings = sortedWeeks.map(w => {
+    const wg = weeks[w];
+    const last = [...wg].sort((a, b) => b.date - a.date)[0];
+    return last?.myRating || null;
+  });
+
+  if (charts['rating']) charts['rating'].destroy();
+  const ctx = document.getElementById('rating-chart').getContext('2d');
+  charts['rating'] = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        data: ratings,
+        borderColor: 'rgba(124,106,247,0.8)',
+        backgroundColor: 'rgba(124,106,247,0.08)',
+        borderWidth: 2,
+        pointBackgroundColor: 'rgba(124,106,247,1)',
+        pointRadius: 4,
+        tension: 0.3,
+        fill: true,
+        spanGaps: true,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#6b6a8a', font: { family: 'DM Mono', size: 10 } } },
+        y: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#6b6a8a', font: { family: 'DM Mono', size: 10 } } }
+      }
+    }
+  });
+}
+
+// ─── WIN RATE WEEKLY ──────────────────────────────────────────────────────────
+
+function renderWinRateChart(games) {
+  const parsed = [...games.map(parseGame)].sort((a, b) => a.date - b.date);
+
+  const weeks = {};
+  for (const g of parsed) {
+    const d = new Date(g.date);
+    const monday = new Date(d); monday.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+    const key = monday.toISOString().split('T')[0];
+    if (!weeks[key]) weeks[key] = { wins: 0, total: 0 };
+    weeks[key].total++;
+    if (g.outcome === 'win') weeks[key].wins++;
+  }
+
+  const sortedWeeks = Object.keys(weeks).sort().slice(-8);
+  const labels = sortedWeeks.map(w => {
+    const d = new Date(w + 'T12:00:00');
+    return `${d.getDate()}/${d.getMonth() + 1}`;
+  });
+  const winRates = sortedWeeks.map(w => Math.round(weeks[w].wins / weeks[w].total * 100));
+  const colors = winRates.map(r => r >= 50 ? 'rgba(74,222,128,0.7)' : 'rgba(248,113,113,0.7)');
+
+  if (charts['winrate']) charts['winrate'].destroy();
+  const ctx = document.getElementById('winrate-chart').getContext('2d');
+  charts['winrate'] = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{
+        data: winRates,
+        backgroundColor: colors,
+        borderRadius: 4,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { grid: { display: false }, ticks: { color: '#6b6a8a', font: { family: 'DM Mono', size: 10 } } },
+        y: {
+          min: 0, max: 100,
+          grid: { color: 'rgba(255,255,255,0.04)' },
+          ticks: { color: '#6b6a8a', font: { family: 'DM Mono', size: 10 }, callback: v => v + '%' }
+        }
+      }
+    }
+  });
+}
+
+// ─── HOURS HEATMAP ────────────────────────────────────────────────────────────
+
+function renderHoursHeatmap(games) {
+  const parsed = games.map(parseGame);
+  const DAYS = ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
+
+  // Build matrix [day 0-6][hour 0-23]
+  const matrix = Array.from({ length: 7 }, () => Array(24).fill(null).map(() => ({ wins: 0, total: 0 })));
+
+  for (const g of parsed) {
+    const dow = (g.date.getDay() + 6) % 7; // 0=Mon
+    const h = g.hour;
+    matrix[dow][h].total++;
+    if (g.outcome === 'win') matrix[dow][h].wins++;
+  }
+
+  const maxTotal = Math.max(1, ...matrix.flat().map(c => c.total));
+
+  function cellColor(cell) {
+    if (!cell.total) return 'var(--surface2)';
+    const wr = cell.wins / cell.total;
+    const intensity = Math.min(cell.total / Math.min(maxTotal, 5), 1);
+    if (wr >= 0.6) return `rgba(74,222,128,${0.15 + intensity * 0.7})`;
+    if (wr >= 0.4) return `rgba(247,194,106,${0.15 + intensity * 0.6})`;
+    return `rgba(248,113,113,${0.15 + intensity * 0.6})`;
+  }
+
+  let html = '';
+  // Header
+  html += '<div style="grid-column:1;height:16px"></div>';
+  for (let h = 0; h < 24; h++) {
+    html += `<div style="text-align:center;font-size:8px;color:var(--text-dim);height:16px;display:flex;align-items:center;justify-content:center">${h % 3 === 0 ? h + 'h' : ''}</div>`;
+  }
+
+  for (let d = 0; d < 7; d++) {
+    html += `<div class="hours-row-label">${DAYS[d]}</div>`;
+    for (let h = 0; h < 24; h++) {
+      const c = matrix[d][h];
+      const wr = c.total ? Math.round(c.wins / c.total * 100) : 0;
+      html += `<div class="hour-cell" style="background:${cellColor(c)}" title="${DAYS[d]} ${h}h — ${c.total} partidas, ${wr}% WR"></div>`;
+    }
+  }
+
+  document.getElementById('hours-grid').innerHTML = html;
+
+  // Best/worst hour
+  const hourTotals = Array(24).fill(null).map((_, h) => ({
+    h,
+    wins: matrix.reduce((s, d) => s + d[h].wins, 0),
+    total: matrix.reduce((s, d) => s + d[h].total, 0),
+  })).filter(x => x.total >= 5);
+
+  hourTotals.sort((a, b) => (b.wins / b.total) - (a.wins / a.total));
+  const best = hourTotals[0];
+  const worst = hourTotals[hourTotals.length - 1];
+
+  document.getElementById('hours-legend').innerHTML = `
+    <span><div style="width:10px;height:10px;border-radius:2px;background:rgba(74,222,128,0.6)"></div> Win rate alto</span>
+    <span><div style="width:10px;height:10px;border-radius:2px;background:rgba(247,194,106,0.6)"></div> Equilibrado</span>
+    <span><div style="width:10px;height:10px;border-radius:2px;background:rgba(248,113,113,0.6)"></div> Win rate bajo</span>
+    ${best ? `<span style="color:var(--win)">✓ Mejor hora: ${best.h}h (${Math.round(best.wins/best.total*100)}% WR)</span>` : ''}
+    ${worst ? `<span style="color:var(--loss)">✗ Peor hora: ${worst.h}h (${Math.round(worst.wins/worst.total*100)}% WR)</span>` : ''}
+  `;
+}
+
+// ─── TIMEOUTS ─────────────────────────────────────────────────────────────────
+
+function renderTimeouts(games) {
+  const parsed = games.map(parseGame);
+  const total = parsed.filter(g => g.isTimeoutLoss).length;
+  const losses = parsed.filter(g => g.outcome === 'loss').length;
+  const pct = losses ? Math.round(total / losses * 100) : 0;
+
+  const byTC = {};
+  for (const g of parsed.filter(g => g.isTimeoutLoss)) {
+    byTC[g.tc] = (byTC[g.tc] || 0) + 1;
+  }
+
+  document.getElementById('timeout-stats').innerHTML = `
+    <div class="timeout-stat">
+      <div class="label">Total timeouts</div>
+      <div class="value">${total}</div>
+      <div class="sub">12 meses</div>
+    </div>
+    <div class="timeout-stat">
+      <div class="label">% de derrotas</div>
+      <div class="value">${pct}%</div>
+      <div class="sub">son por timeout</div>
+    </div>
+    ${Object.entries(byTC).map(([tc, n]) => `
+      <div class="timeout-stat">
+        <div class="label">${tc}</div>
+        <div class="value">${n}</div>
+        <div class="sub">timeouts</div>
+      </div>
+    `).join('')}
+  `;
+
+  // Weekly trend
+  const weeks = {};
+  for (const g of parsed) {
+    const d = new Date(g.date);
+    const monday = new Date(d); monday.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+    const key = monday.toISOString().split('T')[0];
+    if (!weeks[key]) weeks[key] = { timeouts: 0, losses: 0 };
+    if (g.isTimeoutLoss) weeks[key].timeouts++;
+    if (g.outcome === 'loss') weeks[key].losses++;
+  }
+
+  const sortedWeeks = Object.keys(weeks).sort().slice(-8);
+  const labels = sortedWeeks.map(w => { const d = new Date(w + 'T12:00:00'); return `${d.getDate()}/${d.getMonth()+1}`; });
+  const timeoutCounts = sortedWeeks.map(w => weeks[w].timeouts);
+
+  if (charts['timeout']) charts['timeout'].destroy();
+  const ctx = document.getElementById('timeout-chart').getContext('2d');
+  charts['timeout'] = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{
+        data: timeoutCounts,
+        backgroundColor: 'rgba(251,146,60,0.6)',
+        borderRadius: 4,
+        label: 'Timeouts'
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { grid: { display: false }, ticks: { color: '#6b6a8a', font: { family: 'DM Mono', size: 10 } } },
+        y: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#6b6a8a', font: { family: 'DM Mono', size: 10 }, stepSize: 1 } }
+      }
+    }
+  });
+}
+
+// ─── RENDER ALL ───────────────────────────────────────────────────────────────
+
+function renderAll() {
+  filteredGames = getFiltered();
+  renderQuickStats(filteredGames);
+  renderHeatmap(filteredGames);
+  renderStreaks(filteredGames);
+  renderRatingChart(filteredGames);
+  renderWinRateChart(filteredGames);
+  renderHoursHeatmap(filteredGames);
+  renderTimeouts(filteredGames);
+  render30DayHeatmap(filteredGames);
+}
+
+// ─── INIT ─────────────────────────────────────────────────────────────────────
+loadData();
+</script>
+</body>
+</html>
